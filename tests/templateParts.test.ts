@@ -45,9 +45,15 @@ test('template parts are managed per tenant and rendered only while active', asy
           part.is_active = 0;
         } else {
           const columns = sql.split(' SET ')[1].split(' WHERE ')[0].split(', ');
+          const codeIndex = columns.indexOf('code = ?');
+          if (codeIndex !== -1 && parts.some(row =>
+            row !== part && row.tenant_id === tenantId && row.code === values[codeIndex])) {
+            throw Object.assign(new Error('duplicate'), { code: 'ER_DUP_ENTRY' });
+          }
           for (const [index, column] of columns.entries()) {
             const value = values[index];
             switch (column) {
+              case 'code = ?': part.code = String(value); break;
               case 'name = ?': part.name = String(value); break;
               case 'description = ?': part.description = value === null ? null : String(value); break;
               case 'content_template = ?': part.content_template = String(value); break;
@@ -125,6 +131,17 @@ test('template parts are managed per tenant and rendered only while active', asy
     assert.equal((await request('/template-parts/header')).body.data.isActive, false);
     assert.equal((await request('/template-parts/header', 'PUT', { isActive: true })).status, 200);
     assert.equal((await preview()).body.data.rendered, 'Welcome Amina');
+    assert.equal((await request('/template-parts/header', 'PUT', { code: 'bad code' })).status, 400);
+    assert.equal((await request('/template-parts/header', 'PUT', { code: '..' })).status, 400);
+    assert.equal((await request('/template-parts', 'POST', { code: 'footer', name: 'Footer', contentTemplate: '' })).status, 201);
+    assert.equal((await request('/template-parts/header', 'PUT', { code: 'footer', name: 'Changed' })).status, 409);
+    assert.equal(parts.find(part => part.tenant_id === 'tenant-a' && part.code === 'header')?.name, 'Header');
+    assert.equal((await request('/template-parts/header', 'PUT', { code: 'renamed', name: 'Renamed' })).status, 200);
+    assert.equal((await request('/template-parts/header')).status, 404);
+    assert.equal((await request('/template-parts/header', 'GET', undefined, 'tenant-b')).status, 200);
+    assert.equal((await request('/template-parts/renamed')).body.data.code, 'renamed');
+    assert.equal((await preview()).body.data.rendered, '');
+    assert.equal((await request('/template/render', 'POST', { template: '{{part.renamed}}', data: { customer: 'Amina' } })).body.data.rendered, 'Welcome Amina');
     assert.equal((await request('/template-parts', 'POST', { code: '__proto__', name: 'Special', contentTemplate: 'safe' })).status, 201);
     const specialPreview = () => request('/template/render', 'POST', { template: '{{part.__proto__}}', data: {} });
     assert.equal((await specialPreview()).body.data.rendered, 'safe');

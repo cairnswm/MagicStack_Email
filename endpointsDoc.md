@@ -260,8 +260,9 @@ Update request (all fields are optional, but at least one must be supplied):
 }
 ```
 
-Updates accept `name`, `description`, `contentTemplate`, and boolean
-`isActive`. Successful updates and deletes return HTTP `200` with
+Updates accept `code`, `name`, `description`, `contentTemplate`, and boolean
+`isActive`. Renaming a code does not update existing template references.
+Successful updates and deletes return HTTP `200` with
 `{ "data": { "success": true } }`. Deletion marks the part inactive; it
 remains available through management endpoints but is treated as missing
 during rendering. Set `isActive` to `true` to restore it.

@@ -111,8 +111,9 @@ router.post('/', async (req: Request, res: Response) => {
 
 router.put('/:code', async (req: Request, res: Response) => {
   try {
-    const { name, description, contentTemplate, isActive } = req.body ?? {};
-    if ((name !== undefined && !isValidName(name)) ||
+    const { code: newCode, name, description, contentTemplate, isActive } = req.body ?? {};
+    if ((newCode !== undefined && !isValidCode(newCode)) ||
+        (name !== undefined && !isValidName(name)) ||
         (description !== undefined && description !== null && typeof description !== 'string') ||
         (contentTemplate !== undefined && typeof contentTemplate !== 'string') ||
         (isActive !== undefined && typeof isActive !== 'boolean')) {
@@ -121,6 +122,7 @@ router.put('/:code', async (req: Request, res: Response) => {
 
     const fields: string[] = [];
     const values: (string | number | null)[] = [];
+    if (newCode !== undefined) { fields.push('code = ?'); values.push(newCode); }
     if (name !== undefined) { fields.push('name = ?'); values.push(name); }
     if (description !== undefined) { fields.push('description = ?'); values.push(description); }
     if (contentTemplate !== undefined) { fields.push('content_template = ?'); values.push(contentTemplate); }
@@ -139,6 +141,9 @@ router.put('/:code', async (req: Request, res: Response) => {
     if (affected === 0) return res.status(404).json(errorResponse(`Template part '${code}' not found`));
     return res.json(successResponse({ success: true }));
   } catch (err) {
+    if (isDuplicateEntry(err)) {
+      return res.status(409).json(errorResponse('A template part with this code already exists for this tenant'));
+    }
     return respondError(res, err);
   }
 });
